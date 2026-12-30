@@ -3,8 +3,8 @@ import prisma from "../config/prisma";
 import { hashPassword } from "../utils/hash";
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL || "admin@assetmanagement.local";
-  const password = process.env.ADMIN_PASSWORD || "Admin@123456";
+  const email = process.env.ADMIN_EMAIL || "admin@gmail.com";
+  const password = process.env.ADMIN_PASSWORD || "12345678";
   const fullName = process.env.ADMIN_NAME || "System Admin";
 
   const existing = await prisma.user.findUnique({ where: { email } });
