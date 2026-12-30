@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+uploads/
+*.log
+.DS_Store
+coverage/
+Asset_Management_API.postman_collection.json

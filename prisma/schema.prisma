@@ -1,0 +1,664 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+///////////////////////
+// ENUMS
+///////////////////////
+
+enum UserRole {
+  ADMIN
+}
+
+enum NotificationType {
+  INFO
+  WARNING
+  ALERT
+  MAINTENANCE
+  ASSIGNMENT
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+enum AssetType {
+  PHYSICAL
+  DIGITAL
+}
+
+enum AssetCondition {
+  GOOD
+  OPERATIONAL
+  EXCELLENT
+  POOR
+  OLD_BUT_FUNCTIONAL
+  NON_FUNCTIONAL
+}
+
+enum AssetStatus {
+  AVAILABLE
+  ASSIGNED
+  UNDER_MAINTENANCE
+  DAMAGED
+  LOST
+  STOLEN
+  RETIRED
+  DISPOSED
+}
+
+enum DepreciationFrequency {
+  YEARLY
+  MONTHLY
+  QUARTERLY
+}
+
+enum DepreciationMethod {
+  STRAIGHT_LINE
+  WRITTEN_DOWN_VALUE
+}
+
+enum AssignmentStatus {
+  ISSUED
+  RETURNED
+}
+
+enum AssignmentCondition {
+  GOOD_WORKING
+  MINOR_WEAR
+  NEEDS_REPAIR
+  DAMAGED
+}
+
+enum InsurancePolicyType {
+  ALL_RISK
+  FIRE_THEFT
+  ELECTRONIC_EQUIPMENT
+  THIRD_PARTY
+  COMPREHENSIVE
+  OTHER
+}
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+  BREAKDOWN
+  INSPECTION
+  CALIBRATION
+  OTHER
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum RepeatSchedule {
+  NEVER
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+}
+
+enum ReminderBefore {
+  NONE
+  SAME_DAY
+  ONE_DAY_BEFORE
+  THREE_DAYS_BEFORE
+  ONE_WEEK_BEFORE
+}
+
+enum AmcContractType {
+  AMC
+  CAMC
+}
+
+enum AmcContractStatus {
+  ACTIVE
+  DRAFT
+  EXPIRED
+  RENEWED
+}
+
+enum ServiceFrequency {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+}
+
+enum PaymentFrequency {
+  ONE_TIME
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+}
+
+enum ReviewType {
+  ROUTINE_REVIEW
+  ANNUAL_AUDIT
+  QUARTERLY_CHECK
+  PHYSICAL_VERIFICATION
+  COMPLIANCE_AUDIT
+  CONDITION_ASSESSMENT
+  OTHER
+}
+
+enum ReviewStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum AuditOutcome {
+  PASSED
+  NEEDS_MAINTENANCE
+  DAMAGED
+  MISSING
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  password            String
+  fullName            String
+  phoneNumber         String?   @unique
+  profilePhoto        String?
+  designation         String?
+  organization        String?
+  role                UserRole  @default(ADMIN)
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  // OTP Verification
+  isEmailVerified     Boolean   @default(false)
+  emailOtp            String?
+  otpExpiry           DateTime?
+  lastOtpSentAt       DateTime?
+
+  // Security & Session
+  failedLoginAttempts Int       @default(0)
+  lockoutUntil        DateTime?
+  tokenVersion        Int       @default(0)
+
+  // Relations
+  deviceTokens        DeviceToken[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  issuedAssignments   AssetAssignment[] @relation("AssignedByAdmin")
+  createdReviews      AssetReviewSchedule[] @relation("ReviewCreatedByAdmin")
+
+  @@index([email])
+  @@index([role])
+}
+
+model Category {
+  id            String        @id @default(uuid())
+  name          String        @unique
+  code          String?       @unique
+  description   String?
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  subcategories Subcategory[]
+  assets        Asset[]
+  reviews       AssetReviewSchedule[]
+
+  @@index([isActive])
+}
+
+model Subcategory {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  categoryId  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assets      Asset[]
+  reviews     AssetReviewSchedule[]
+
+  @@unique([categoryId, name])
+  @@index([categoryId])
+  @@index([isActive])
+}
+
+model Location {
+  id           String       @id @default(uuid())
+  name         String       @unique
+  code         String       @unique
+  address      String?
+  isActive     Boolean      @default(true)
+  buildings    Json         @default("[]")
+  contactName  String?
+  contactPhone String?
+  contactEmail String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  departments  Department[]
+  employees    Employee[]
+  assets       Asset[]
+  assignments  AssetAssignment[]
+  reviews      AssetReviewSchedule[]
+
+  @@index([isActive])
+}
+
+model Department {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  code        String     @unique
+  headName    String?
+  locationId  String?
+  phone       String?
+  email       String?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  location    Location?  @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  employees   Employee[]
+  assignments AssetAssignment[]
+
+  @@index([locationId])
+  @@index([isActive])
+}
+
+model Employee {
+  id           String      @id @default(uuid())
+  name         String
+  designation  String?
+  joiningDate  DateTime?
+  phone        String?
+  email        String?     @unique
+  departmentId String?
+  locationId   String?
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  department   Department?       @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  location     Location?         @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  assignments  AssetAssignment[]
+  reviews      AssetReviewSchedule[]
+
+  @@index([departmentId])
+  @@index([locationId])
+  @@index([isActive])
+}
+
+model Vendor {
+  id                String   @id @default(uuid())
+  name              String
+  code              String   @unique
+  vendorType        String
+  contactPerson     String
+  phone             String
+  email             String   @unique
+  city              String
+  state             String
+  pinCode           String
+  streetAddress     String
+  gstNumber         String?  @unique
+  panNumber         String   @unique
+  accountHolderName String
+  bankAccountNumber String
+  ifscCode          String
+  remarks           String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  assets            Asset[]
+  maintenances      Maintenance[]
+  amcContracts      AmcContract[]
+
+  @@index([vendorType])
+  @@index([isActive])
+}
+
+model Asset {
+  id                    String                @id @default(uuid())
+  assetCode             String                @unique
+  assetTag              String                @unique
+  name                  String
+  categoryId            String
+  subcategoryId         String?
+  assetType             AssetType             @default(PHYSICAL)
+  condition             AssetCondition        @default(GOOD)
+  brand                 String?
+  model                 String?
+  serialNumber          String?               @unique
+  description           String?
+  photoUrl              String?
+  invoiceUrl            String?
+
+  // Purchase Information
+  purchaseDate          DateTime?
+  quantity              Int                   @default(1)
+  invoiceNumber         String?
+  vendorId              String?
+  poNumber              String?
+  purchaseCost          Decimal?              @db.Decimal(14, 2)
+
+  // Depreciation & Valuation
+  depreciationFrequency DepreciationFrequency @default(YEARLY)
+  depreciationMethod    DepreciationMethod    @default(STRAIGHT_LINE)
+  depreciationRate      Decimal?              @db.Decimal(5, 2)
+  currentBookValue      Decimal?              @db.Decimal(14, 2)
+
+  // Warranty
+  warrantyStartDate     DateTime?
+  warrantyEndDate       DateTime?
+
+  // Location Information (locationId FK)
+  locationId            String
+
+  // Status & Flags
+  status                AssetStatus           @default(AVAILABLE)
+  isActive              Boolean               @default(true)
+  isInsured             Boolean               @default(false)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  category              Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategory           Subcategory?          @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  vendor                Vendor?               @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  location              Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  assignments           AssetAssignment[]
+  insurancePolicies     InsurancePolicyAsset[]
+  maintenances          Maintenance[]
+  amcContracts          AmcContractAsset[]
+  reviews               AssetReviewSchedule[]
+
+  @@index([categoryId])
+  @@index([subcategoryId])
+  @@index([vendorId])
+  @@index([locationId])
+  @@index([status])
+  @@index([isActive])
+}
+
+model AssetAssignment {
+  id                    String              @id @default(uuid())
+  assetId               String
+  employeeId            String
+  departmentId          String?
+  locationId            String?
+  assignedById          String?
+  assignedByName        String?
+  quantity              Int                 @default(1)
+  assignedDate          DateTime            @default(now())
+  dueDate               DateTime?
+  conditionAtAssignment AssignmentCondition @default(GOOD_WORKING)
+  remarks               String?
+  signatureUrl          String?
+  status                AssignmentStatus    @default(ISSUED)
+
+  // Return Details
+  returnedAt            DateTime?
+  returnCondition       AssignmentCondition?
+  returnNote            String?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  asset                 Asset               @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  employee              Employee            @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  department            Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  location              Location?           @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  assignedBy            User?               @relation("AssignedByAdmin", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([assetId])
+  @@index([employeeId])
+  @@index([departmentId])
+  @@index([locationId])
+  @@index([status])
+}
+
+model InsurancePolicy {
+  id               String              @id @default(uuid())
+  insuranceCompany String
+  policyNumber     String              @unique
+  policyType       InsurancePolicyType @default(ALL_RISK)
+  sumInsured       Decimal             @db.Decimal(14, 2)
+  premium          Decimal             @db.Decimal(14, 2)
+  startDate        DateTime
+  endDate          DateTime
+  documentUrl      String?
+  notes            String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  assets           InsurancePolicyAsset[]
+
+  @@index([startDate, endDate])
+  @@index([policyType])
+}
+
+model InsurancePolicyAsset {
+  id       String          @id @default(uuid())
+  policyId String
+  assetId  String
+
+  policy   InsurancePolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  asset    Asset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, assetId])
+  @@index([policyId])
+  @@index([assetId])
+}
+
+model Maintenance {
+  id               String              @id @default(uuid())
+  assetId          String
+  type             MaintenanceType     @default(PREVENTIVE)
+  priority         MaintenancePriority @default(MEDIUM)
+  title            String
+  description      String?
+  scheduledDate    DateTime
+  repeatSchedule   RepeatSchedule      @default(NEVER)
+  reminderBefore   ReminderBefore      @default(ONE_DAY_BEFORE)
+  technicianVendor String?
+  vendorId         String?
+  referenceUrl     String?
+  invoiceUrl       String?
+  cost             Decimal?            @db.Decimal(14, 2)
+  notes            String?
+  status           MaintenanceStatus   @default(SCHEDULED)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  asset            Asset               @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  vendor           Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+
+  @@index([assetId])
+  @@index([vendorId])
+  @@index([status])
+  @@index([scheduledDate])
+}
+
+model AmcContract {
+  id               String            @id @default(uuid())
+  title            String
+  contractNumber   String            @unique
+  creationDate     DateTime          @default(now())
+  contractType     AmcContractType   @default(AMC)
+  status           AmcContractStatus @default(ACTIVE)
+
+  // Vendor snapshot + optional FK
+  vendorId         String?
+  vendorName       String?
+  contactPerson    String?
+  contactPhone     String?
+  vendorAddress    String?
+  gstNumber        String?
+
+  // Validity & Frequency
+  startDate        DateTime
+  endDate          DateTime
+  numberOfVisits   Int?
+  serviceFrequency ServiceFrequency  @default(QUARTERLY)
+
+  // Financials
+  amount           Decimal?          @db.Decimal(14, 2)
+  paymentFrequency PaymentFrequency  @default(QUARTERLY)
+  paymentTerms     String?
+
+  // Coverage Scope & Docs
+  coverageScope    String[]          @default([])
+  documentUrl      String?
+  remarks          String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  vendor           Vendor?           @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  assets           AmcContractAsset[]
+
+  @@index([vendorId])
+  @@index([status])
+  @@index([contractType])
+  @@index([endDate])
+}
+
+model AmcContractAsset {
+  id         String      @id @default(uuid())
+  contractId String
+  assetId    String
+
+  contract   AmcContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  asset      Asset       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, assetId])
+  @@index([contractId])
+  @@index([assetId])
+}
+
+model DeviceToken {
+  id        String         @id @default(uuid())
+  userId    String
+  token     String         @unique
+  platform  DevicePlatform @default(WEB)
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  body      String
+  type      NotificationType @default(INFO)
+  data      Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  action    String
+  entity    String?
+  entityId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+}
+
+model AssetReviewSchedule {
+  id            String        @id @default(uuid())
+  reviewCode    String        @unique
+  title         String
+  reviewType    ReviewType    @default(ROUTINE_REVIEW)
+  status        ReviewStatus  @default(SCHEDULED)
+
+  // Target Scope
+  categoryId    String
+  subcategoryId String?
+  assetId       String
+
+  // Location Snapshot
+  locationId    String
+  building      String?
+  floor         String?
+  room          String?
+
+  // Dates & Timeline
+  startDate     DateTime
+  endDate       DateTime
+  createdDate   DateTime      @default(now())
+
+  // Ownership & Auditor
+  createdById   String?
+  createdByName String?
+  reviewerId    String?
+  auditorName   String?
+
+  // Attachments & Instructions
+  attachmentUrl String?
+  instructions  String?
+
+  // Audit Execution & Findings
+  auditOutcome  AuditOutcome?
+  findings      String?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  category      Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategory   Subcategory?  @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  asset         Asset         @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  location      Location      @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  createdBy     User?         @relation("ReviewCreatedByAdmin", fields: [createdById], references: [id], onDelete: SetNull)
+  reviewer      Employee?     @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([categoryId])
+  @@index([subcategoryId])
+  @@index([assetId])
+  @@index([locationId])
+  @@index([reviewerId])
+  @@index([status])
+  @@index([reviewType])
+  @@index([startDate, endDate])
+}
